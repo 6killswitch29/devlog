@@ -3,7 +3,7 @@ import { SITE_URL } from '@/consts';
 
 export default function robots(): MetadataRoute.Robots {
 	return {
-		rules: { userAgent: '*', allow: '/', disallow: '/admin' },
+		rules: { userAgent: '*', allow: '/', disallow: ['/admin', '/api/admin'] },
 		sitemap: new URL('/sitemap.xml', SITE_URL).href,
 	};
 }

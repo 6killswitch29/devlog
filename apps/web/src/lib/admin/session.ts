@@ -1,6 +1,6 @@
 import { EncryptJWT, jwtDecrypt } from 'jose';
 import { cookies } from 'next/headers';
-import { ADMIN } from './config';
+import { ADMIN, isAdminLogin } from './config';
 
 const COOKIE = 'devlog_admin';
 const MAX_AGE_SEC = 60 * 60 * 8;
@@ -47,7 +47,7 @@ export async function readSession(): Promise<Session | null> {
 		const login = typeof payload.login === 'string' ? payload.login : '';
 		const token = typeof payload.token === 'string' ? payload.token : '';
 		// 허용된 계정이 바뀌었으면 기존 쿠키도 무효
-		if (!login || !token || login !== ADMIN.login) return null;
+		if (!login || !token || !isAdminLogin(login)) return null;
 		return { login, token };
 	} catch {
 		return null;

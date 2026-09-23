@@ -23,6 +23,10 @@ export default function SidebarFooter() {
 					✉
 				</a>
 			)}
+			{/* 글 편집기. 링크는 누구에게나 보이지만 로그인하지 않으면 로그인 화면만 나온다. */}
+			<a href="/admin" className={link}>
+				관리
+			</a>
 			<span className="ml-auto">
 				<ThemeToggle />
 			</span>
