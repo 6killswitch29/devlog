@@ -1,26 +1,11 @@
 'use client';
 
-import { useEffect } from 'react';
-
 /**
  * 라이트/다크 토글. 현재 테마는 <html data-theme>가 단일 진실이라
  * 컴포넌트는 상태를 들고 있지 않는다(= 서버/클라이언트 렌더가 항상 같다).
- * 초기값은 layout.tsx의 인라인 스크립트가 첫 페인트 전에 세팅한다.
+ * 초기값(저장값, 없으면 라이트)은 layout.tsx의 인라인 스크립트가 첫 페인트 전에 세팅한다.
  */
 export default function ThemeToggle() {
-	useEffect(() => {
-		// 저장된 선택이 없을 때만 시스템 설정 변화를 따라간다.
-		const mq = matchMedia('(prefers-color-scheme: dark)');
-		const onChange = (e: MediaQueryListEvent) => {
-			try {
-				if (localStorage.getItem('theme')) return;
-			} catch {}
-			document.documentElement.dataset.theme = e.matches ? 'dark' : 'light';
-		};
-		mq.addEventListener('change', onChange);
-		return () => mq.removeEventListener('change', onChange);
-	}, []);
-
 	function toggle() {
 		const root = document.documentElement;
 		const next = root.dataset.theme === 'dark' ? 'light' : 'dark';

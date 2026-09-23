@@ -33,7 +33,7 @@ export default function Toc({ items }: { items: TocItem[] }) {
 
 	return (
 		<nav aria-label="목차">
-			<p className="mb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-fg-muted">ON THIS PAGE</p>
+			<p className="mb-2 text-[0.8125rem] font-bold text-fg">이 글의 목차</p>
 			<ul className="flex flex-col gap-1.5 text-[0.8125rem] leading-snug">
 				{items.map((item) => (
 					<li key={item.slug} className={item.depth === 3 ? 'pl-3' : undefined}>
