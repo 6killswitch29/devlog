@@ -72,6 +72,10 @@ export async function renderMarkdown(body: string, format: 'md' | 'mdx') {
 							// globals.css에서 data-theme에 따라 골라 쓴다.
 							themes: { light: 'github-light', dark: 'github-dark' },
 							defaultColor: false,
+							// 기본값은 모든 언어를 미리 읽어 첫 미리보기가 몇 초 늦어진다. 본문에 나온 언어만 읽는다.
+							langs: [],
+							lazy: true,
+							fallbackLanguage: 'text',
 							transformers: [transformerTitle],
 						},
 					],
