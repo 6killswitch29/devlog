@@ -8,6 +8,7 @@ tags:
   - migration
 series: 'devlog 다시 만들기'
 seriesOrder: 1
+draft: true
 ---
 
 이 블로그는 Astro 7로 만들었다가 Next.js 16으로 옮겼다. 옮긴 이유는 성능이나 취향이 아니라

@@ -8,6 +8,7 @@ tags:
   - troubleshooting
 series: 'devlog 다시 만들기'
 seriesOrder: 3
+draft: true
 ---
 
 블로그를 옮기면서 예전 주소 하나를 유지해야 했다. `/blog`로 들어오면 목록(`/`)으로 보내는 것.

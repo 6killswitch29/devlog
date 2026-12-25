@@ -8,6 +8,7 @@ tags:
   - markdown
 series: 'devlog 다시 만들기'
 seriesOrder: 2
+draft: true
 ---
 
 블로그를 옮기고 나서 다음으로 하고 싶었던 건 브라우저에서 글을 쓰는 것이었다. 조건은 셋이었다.
