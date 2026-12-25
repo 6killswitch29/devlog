@@ -1,21 +1,20 @@
 import { notFound, redirect } from 'next/navigation';
 import PostEditor from '@/components/admin/PostEditor';
-import { ADMIN } from '@/lib/admin/config';
 import { toForm } from '@/lib/admin/frontmatter';
-import { getFile } from '@/lib/admin/github';
+import { listPosts } from '@/lib/admin/github';
 import { readSession } from '@/lib/admin/session';
+import { suggestions } from '@/lib/admin/suggestions';
 
 export const dynamic = 'force-dynamic';
 
 export default async function EditPostPage({ params }: PageProps<'/admin/edit/[slug]'>) {
 	const session = await readSession();
-	if (!session) redirect('/admin');
+	if (!session) redirect('/admin/');
 
 	const { slug } = await params;
-	try {
-		const file = await getFile(session.token, `${ADMIN.postsDir}/${slug}.md`);
-		return <PostEditor initial={toForm(slug, file.text)} sha={file.sha} />;
-	} catch {
-		notFound();
-	}
+	const files = await listPosts(session.token);
+	const file = files.find((item) => item.name === `${slug}.md`);
+	if (!file) notFound();
+
+	return <PostEditor post={{ form: toForm(slug, file.text), sha: file.sha }} {...suggestions(files)} />;
 }

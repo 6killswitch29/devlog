@@ -9,6 +9,8 @@ export const ADMIN = {
 	},
 	/** 저장소 안에서의 글 디렉터리 */
 	postsDir: 'apps/web/content/blog',
+	/** 글에 넣은 사진. 사이트에서는 /images/<파일명> */
+	imagesDir: 'apps/web/public/images',
 
 	/** 이 GitHub 계정만 로그인할 수 있다. */
 	get login() {

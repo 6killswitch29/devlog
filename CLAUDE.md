@@ -64,19 +64,19 @@ apps/web/
     │   ├── tags/page.tsx, tags/[tag]/page.tsx
     │   ├── rss.xml/route.ts, search.json/route.ts, sitemap.ts, robots.ts
     │   ├── admin/               # 글 편집기(로그인 필요, 동적). actions.ts = 미리보기 서버 액션
-    │   ├── api/admin/           # OAuth 로그인·콜백·로그아웃, 저장(커밋)
+    │   ├── api/admin/           # OAuth 로그인·콜백·로그아웃, 발행·삭제(커밋), 사진
     │   ├── not-found.tsx, globals.css
     ├── components/
     │   ├── ui/       Shell SidebarProfile SidebarNav SidebarFooter TagChips ListSidebar FormattedDate
     │   ├── post/     PostListView Toc SeriesNav PostNav PostAside
-    │   ├── admin/    PostEditor (마크다운 텍스트 편집 + 미리보기)
+    │   ├── admin/    PostEditor(쓰기 + 미리보기) PublishDialog PostList
     │   └── client/   ThemeToggle SearchOverlay SearchTrigger CopyButtons ReadingProgress
     ├── lib/
     │   ├── schema.ts        글 frontmatter zod 스키마
     │   ├── posts.ts         getPosts/getPost/getAllTags/getSeries/getAllSeries/getPostSummaries/postUrl
     │   ├── projects.ts      프로젝트 스키마 + getProjects
     │   ├── mdx.ts           렌더 파이프라인(플러그인 체인, 코드블록 title)
-    │   ├── admin/           config·session(JWE 쿠키)·github(Contents API)·post-file·frontmatter
+    │   ├── admin/           config·session(JWE 쿠키)·github·post-file·frontmatter·drafts(브라우저 저장)·suggestions
     │   ├── toc.ts           h2·h3 수집 (rehype-slug가 붙인 id를 그대로 쓴다)
     │   └── reading-time.ts  분당 500자 + 코드블록당 15초
     └── consts.ts            SITE_TITLE/DESCRIPTION/URL, AUTHOR, PROFILE, SOCIAL, ABOUT
@@ -95,7 +95,7 @@ apps/web/
   - `series: '이름'` + `seriesOrder: 2`: 목록 메타 줄에 `이름 2/5`가 붙고 글 사이드바에 연재 목차가 생긴다.
     `seriesOrder`가 없으면 pubDate 오름차순으로 밀린다.
   - 히어로 이미지는 쓰지 않는다. OG 이미지는 사이트 공통 `public/og.png`.
-- 본문은 한국어. 코드/식별자/명령은 원문 그대로. 본문 이미지는 `public/` 아래에 두고 절대경로로 참조.
+- 본문은 한국어. 코드/식별자/명령은 원문 그대로. 본문 이미지는 `public/images/` 아래에 두고 절대경로로 참조(편집기가 알아서 넣는다).
 - 코드 블록에 파일명을 붙이려면 메타를 쓴다: <code>```ts title="src/lib/posts.ts"</code>
 - `.md`는 순수 마크다운으로 파싱된다(본문에 `{`, `<`를 그대로 써도 안전).
   MDX 문법(컴포넌트·표현식)이 필요하면 확장자를 `.mdx`로 한다.
@@ -187,21 +187,26 @@ featured: true        # 맨 위 큰 카드로
 
 ## 글 편집기 (`/admin`)
 
-브라우저에서 글을 쓰고 저장하면 **저장소에 커밋**된다. 마크다운을 텍스트 그대로 다루므로
-파일이 우리가 쓴 그대로 남는다(코드블록 `title=`, GFM 표 포함).
+왼쪽에 마크다운을 쓰면 오른쪽에 글 페이지와 같은 결과가 나온다. **발행할 때만 저장소에 커밋**된다.
+마크다운을 텍스트 그대로 다루므로 본문이 우리가 쓴 그대로 남는다(코드블록 `title=`, GFM 표 포함).
 
 - 들어가는 길: 사이드바 맨 아래 `관리` 링크. 링크는 누구에게나 보이고, 로그인하지 않으면 로그인 화면만 나온다.
 - 로그인: GitHub OAuth. `ADMIN_GITHUB_LOGIN` 계정 하나만 통과한다. 세션은 암호화된 JWT 쿠키
   하나가 전부고 서버에 저장하는 것이 없다 → **DB 없음**.
-- 저장: 로그인한 사용자의 토큰으로 커밋하므로 **본인 이름으로 커밋**된다. sha를 함께 보내
-  다른 곳에서 먼저 고쳤으면 409로 막는다. 저장 전에 zod 스키마로 frontmatter를 검증한다.
+- 쓰던 글: **이 브라우저에만** 저장한다(글은 localStorage, 사진은 Cache Storage, `lib/admin/drafts.ts`).
+  저장소가 공개라서 초안을 커밋하면 누구나 볼 수 있기 때문이다. 다른 기기에서는 이어 쓸 수 없다.
+- 발행: 글과 사진을 **커밋 하나**로 올린다(`commitPost`, Git Data API). 따로 올리면 배포가 여러 번 돈다.
+  로그인한 사용자의 토큰을 쓰므로 본인 이름으로 커밋된다. 고치기 시작한 시점의 sha를 함께 보내
+  다른 곳에서 먼저 고쳤으면 409로 막고, 커밋 전에 zod 스키마로 frontmatter를 검증한다.
+- 사진: 폭 1600px 이하 WebP로 다시 그려 `public/images/`에 올린다. 다시 그리면서 촬영 위치 같은 정보가
+  지워진다(GIF만 원본 그대로). 요청 크기 제한(4.5MB) 때문에 한 장씩 올린 뒤 커밋에서 묶는다.
+  글을 지워도 사진 파일은 남는다.
 - 미리보기: `app/admin/actions.ts`의 서버 액션이 **글 페이지와 같은 파이프라인**으로 렌더한
   RSC 엘리먼트를 돌려준다(렌더러를 두 벌 만들지 않는다).
 - 환경변수 4개: `ADMIN_GITHUB_LOGIN` `ADMIN_SESSION_SECRET` `GITHUB_OAUTH_CLIENT_ID`
   `GITHUB_OAUTH_CLIENT_SECRET`. 하나라도 없으면 로그인 화면이 안내만 하고 아무것도 하지 않는다.
 - GitHub OAuth App은 콜백 URL이 하나뿐이다 → 프로덕션 도메인 기준으로 등록한다.
   로컬에서 로그인까지 시험하려면 콜백이 localhost인 앱을 따로 만든다.
-- 이미지 업로드는 아직 없다. `public/` 아래에 직접 넣는다.
 
 > Keystatic 같은 git 백엔드 CMS도 검토했지만, 저장할 때 본문을 자기 방언으로 다시 써서
 > (GFM 표 → `{% table %}`, 코드블록 `title=` 소실) 채택하지 않았다. 근거는 이슈 #6 참고.
