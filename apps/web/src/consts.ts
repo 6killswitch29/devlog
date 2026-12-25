@@ -17,7 +17,7 @@ export const PROFILE = {
 // 빈 문자열이면 해당 링크는 렌더하지 않는다.
 export const SOCIAL = {
 	github: 'https://github.com/6killswitch29',
-	portfolio: '', // TODO: showreel 배포 후 주소를 넣는다
+	portfolio: 'https://showreel-ten.vercel.app',
 	email: 'ky8175@gmail.com',
 };
 
