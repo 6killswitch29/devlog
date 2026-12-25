@@ -18,7 +18,7 @@ export const PROFILE = {
 export const SOCIAL = {
 	github: 'https://github.com/6killswitch29',
 	portfolio: '', // TODO: showreel 배포 후 주소를 넣는다
-	email: 'aaron.kim@gmail.com',
+	email: 'ky8175@gmail.com',
 };
 
 /**
@@ -28,7 +28,7 @@ export const SOCIAL = {
 export const ABOUT = {
 	/** 문단 단위 소개글 */
 	intro: [
-		'Google Workspace 보안 도메인의 B2B SaaS에서 2년 10개월간 일한 백엔드 중심 풀스택 개발자입니다.',
+		'Google Workspace 보안 도메인의 B2B SaaS를 설계·개발·운영해 온 백엔드 중심 풀스택 개발자입니다.',
 		'멀티테넌트 보안 운영 플랫폼을 빈 저장소에서 시작해 요구사항·DB 설계·백엔드·인프라·운영까지 단독으로 만들고 30개 이상 고객 도메인을 관제하는 서비스로 키웠습니다.',
 		'문제가 생기면 먼저 측정 수단을 만들어 원인을 확인하고, 재발은 사람의 주의가 아니라 DB 제약·점진 롤아웃 같은 구조로 막는 편입니다.',
 		'직접 만든 코드의 결함도 검수 단계에서 찾아내 근거를 문서로 남기고 고쳐온 만큼, 운영 중인 시스템을 깨지 않고 바꾸는 일에 익숙합니다.',
