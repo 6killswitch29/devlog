@@ -42,6 +42,7 @@ pnpm dev         # 개발 서버 http://localhost:3000
 pnpm build       # 프로덕션 빌드 (전 라우트 정적 생성)
 pnpm start       # 빌드 결과 서빙
 pnpm typecheck   # tsc --noEmit
+pnpm verify      # 빌드 후 타입 검사 (커밋·병합 전에 실행)
 ```
 
 ## 구조

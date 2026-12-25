@@ -11,6 +11,7 @@
     "dev": "pnpm --filter @devlog/web dev",
     "build": "pnpm --filter @devlog/web build",
     "start": "pnpm --filter @devlog/web start",
-    "typecheck": "pnpm --filter @devlog/web typecheck"
+    "typecheck": "pnpm --filter @devlog/web typecheck",
+    "verify": "pnpm build && pnpm typecheck"
   }
 }
