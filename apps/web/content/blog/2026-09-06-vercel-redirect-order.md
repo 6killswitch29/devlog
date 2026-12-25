@@ -6,7 +6,6 @@ tags:
   - nextjs
   - vercel
   - troubleshooting
-draft: true
 series: 'devlog 다시 만들기'
 seriesOrder: 3
 ---
@@ -92,17 +91,21 @@ skipTrailingSlashRedirect: true // 정규화 리다이렉트는 만들지 않는
 rules = [(r['src'], r['headers']['Location']) for r in config['routes']
          if r.get('status') in (301, 308)]
 
-for p in ['/blog', '/blog/x-y', '/about', '/rss.xml', '/_next/static/a.js']:
+for p in ['/blog', '/blog/2026-09-05-x', '/about', '/rss.xml', '/_next/static/a.js']:
     for src, loc in rules:
-        if re.match(src, p):
-            print(p, '→', loc); break
+        m = re.match(src, p)
+        if m:
+            print(p, '→', loc.replace('$1', m[1]) if m.groups() else loc)
+            break
+    else:
+        print(p, '→ (리다이렉트 없음)')
 ```
 
 ```
-/blog              → /
+/blog → /
 /blog/2026-09-05-x → /blog/2026-09-05-x/
-/about             → /about/
-/rss.xml           → (리다이렉트 없음)
+/about → /about/
+/rss.xml → (리다이렉트 없음)
 /_next/static/a.js → (리다이렉트 없음)
 ```
 
