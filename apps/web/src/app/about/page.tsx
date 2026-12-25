@@ -26,7 +26,7 @@ export default function AboutPage() {
 
 				{ABOUT.stack.length > 0 && (
 					<section className="mt-8">
-						<h2 className="mb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-fg-muted">STACK</h2>
+						<h2 className="mb-2 text-[0.8125rem] font-bold">스택</h2>
 						<ul className="flex flex-wrap gap-2">
 							{ABOUT.stack.map((item) => (
 								<li key={item} className="rounded-[var(--radius)] border border-border px-3 py-1 text-[0.9375rem]">
@@ -39,7 +39,7 @@ export default function AboutPage() {
 
 				{ABOUT.timeline.length > 0 && (
 					<section className="mt-8">
-						<h2 className="mb-2 text-[0.6875rem] font-semibold tracking-[0.12em] text-fg-muted">TIMELINE</h2>
+						<h2 className="mb-2 text-[0.8125rem] font-bold">이력</h2>
 						<ul className="flex flex-col gap-2 border-l border-border pl-4">
 							{ABOUT.timeline.map((row) => (
 								<li key={row.period} className="flex flex-wrap gap-x-6 gap-y-1">

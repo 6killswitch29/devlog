@@ -26,11 +26,10 @@ export const metadata: Metadata = {
 
 /**
  * 다크 모드: CSS가 그려지기 전에 <html data-theme>를 세팅해 깜빡임을 막는다.
- * 저장된 값이 없으면 시스템 설정을 따른다. 토글은 ThemeToggle.
+ * 저장된 값이 없으면 라이트(시스템 설정은 따르지 않는다). 토글은 ThemeToggle.
  */
 const themeScript = `(()=>{let t;try{t=localStorage.getItem('theme')}catch(e){}
-if(t!=='light'&&t!=='dark')t=matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light';
-document.documentElement.dataset.theme=t})()`;
+document.documentElement.dataset.theme=t==='dark'?'dark':'light'})()`;
 
 export default function RootLayout({ children }: LayoutProps<'/'>) {
 	return (

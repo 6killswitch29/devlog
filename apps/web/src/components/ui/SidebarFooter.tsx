@@ -6,21 +6,21 @@ import { SOCIAL } from '@/consts';
  * 모바일에서는 가로 바의 마지막 줄이라 위쪽 여백을 줄인다.
  */
 export default function SidebarFooter() {
-	const link = 'text-[0.75rem] tracking-wide text-fg-muted hover:text-fg hover:no-underline';
+	const link = 'text-[0.8125rem] text-fg-muted hover:text-fg hover:no-underline';
 
 	return (
-		<div className="flex items-center gap-3 lg:mt-auto lg:pt-6">
+		<div className="flex items-center gap-4 lg:mt-auto lg:pt-6">
 			{SOCIAL.github && (
 				<a href={SOCIAL.github} className={link}>
-					GH
+					GitHub
 				</a>
 			)}
 			<a href="/rss.xml" className={link}>
 				RSS
 			</a>
 			{SOCIAL.email && (
-				<a href={`mailto:${SOCIAL.email}`} className={link} aria-label="이메일">
-					✉
+				<a href={`mailto:${SOCIAL.email}`} className={link}>
+					메일
 				</a>
 			)}
 			{/* 글 편집기. 링크는 누구에게나 보이지만 로그인하지 않으면 로그인 화면만 나온다. */}

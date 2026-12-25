@@ -4,23 +4,23 @@ import type { PostSummary } from '@/lib/posts';
 export default function PostNav({ older, newer }: { older?: PostSummary; newer?: PostSummary }) {
 	if (!older && !newer) return null;
 
-	const card =
-		'flex flex-col gap-1 rounded-[var(--radius)] border border-border p-4 text-fg hover:border-accent hover:no-underline';
+	const link = 'group flex flex-col gap-0.5 py-3 hover:no-underline';
+	const title = 'text-[0.9375rem] font-semibold leading-snug text-fg group-hover:text-accent';
 
 	return (
-		<nav aria-label="이전/다음 글" className="mt-12 grid gap-3 border-t border-border pt-6 sm:grid-cols-2">
+		<nav aria-label="이전/다음 글" className="mt-12 grid gap-x-4 border-t border-border pt-4 sm:grid-cols-2">
 			{older ? (
-				<a href={older.url} className={card}>
-					<span className="text-[0.8125rem] text-fg-muted">← 이전 글</span>
-					<span className="text-[0.9375rem] font-semibold">{older.title}</span>
+				<a href={older.url} className={link}>
+					<span className="text-[0.8125rem] text-fg-muted">이전 글</span>
+					<span className={title}>{older.title}</span>
 				</a>
 			) : (
 				<span />
 			)}
 			{newer && (
-				<a href={newer.url} className={`${card} sm:text-right`}>
-					<span className="text-[0.8125rem] text-fg-muted">다음 글 →</span>
-					<span className="text-[0.9375rem] font-semibold">{newer.title}</span>
+				<a href={newer.url} className={`${link} sm:text-right`}>
+					<span className="text-[0.8125rem] text-fg-muted">다음 글</span>
+					<span className={title}>{newer.title}</span>
 				</a>
 			)}
 		</nav>
