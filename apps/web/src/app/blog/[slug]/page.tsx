@@ -50,6 +50,7 @@ export default async function BlogPostPage({ params }: PageProps<'/blog/[slug]'>
 	const { content, toc } = await renderPost(post);
 	const summaries = await getPostSummaries();
 	const index = summaries.findIndex((s) => s.id === post.id);
+	const current = summaries[index];
 	const seriesPosts = post.data.series ? summaries.filter((s) => s.series?.name === post.data.series) : [];
 
 	return (
@@ -59,7 +60,7 @@ export default async function BlogPostPage({ params }: PageProps<'/blog/[slug]'>
 				sidebar={
 					<>
 						<a href="/" className="text-[0.875rem] text-fg-muted hover:text-fg hover:no-underline">
-							← 글 목록
+							글 목록으로
 						</a>
 						<PostAside
 							toc={toc}
@@ -72,28 +73,27 @@ export default async function BlogPostPage({ params }: PageProps<'/blog/[slug]'>
 				}
 			>
 				<article className="max-w-measure">
-					<header className="mb-6">
-						<p className="mb-2 flex flex-wrap items-center gap-2 text-[0.8125rem] text-fg-muted">
+					<header className="mb-8">
+						<p className="mb-2 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem] leading-normal tabular-nums text-fg-muted">
 							<time dateTime={post.data.pubDate.toISOString().slice(0, 10)}>
 								{post.data.pubDate.toISOString().slice(0, 10).replaceAll('-', '.')}
 							</time>
-							<span>·</span>
 							<span>{readingMinutes(post.body)}분 읽기</span>
 							{post.data.updatedDate && (
-								<span>· 수정 {post.data.updatedDate.toISOString().slice(0, 10).replaceAll('-', '.')}</span>
+								<span>수정 {post.data.updatedDate.toISOString().slice(0, 10).replaceAll('-', '.')}</span>
 							)}
-							{post.data.draft && (
-								<span className="rounded border border-dashed border-fg-muted px-1.5 text-[0.6875rem]">초안</span>
+							{current?.series && (
+								<a href="/series/">
+									{current.series.name} {current.series.index}/{current.series.total}
+								</a>
 							)}
+							{post.data.draft && <span className="font-semibold text-fg">초안</span>}
 						</p>
-						<h1 className="mb-3">{post.data.title}</h1>
-						<ul className="flex flex-wrap gap-1.5">
+						<h1 className="leading-[1.35]">{post.data.title}</h1>
+						<ul className="mt-3 flex flex-wrap gap-x-3 gap-y-1 text-[0.8125rem]">
 							{post.data.tags.map((tag) => (
 								<li key={tag}>
-									<a
-										href={`/tags/${tag}/`}
-										className="inline-block rounded-full border border-border px-2.5 py-0.5 text-[0.8125rem] text-fg-muted hover:border-accent hover:text-accent hover:no-underline"
-									>
+									<a href={`/tags/${tag}/`} className="text-fg-muted hover:text-accent hover:no-underline">
 										#{tag}
 									</a>
 								</li>

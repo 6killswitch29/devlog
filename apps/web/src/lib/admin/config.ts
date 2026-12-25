@@ -25,6 +25,14 @@ export const ADMIN = {
 	},
 } as const;
 
+/**
+ * 허용된 계정인지. GitHub 로그인 이름은 대소문자를 가리지 않으므로 비교는 반드시 여기를 거친다.
+ * 콜백과 세션 검사가 서로 다르게 비교하면, 로그인은 되는데 바로 풀리는 무한 루프가 난다.
+ */
+export function isAdminLogin(login: string): boolean {
+	return Boolean(ADMIN.login) && login.toLowerCase() === ADMIN.login.toLowerCase();
+}
+
 /** 필요한 환경변수가 다 있는지. 하나라도 없으면 로그인 화면에서 안내한다. */
 export function adminConfigured(): boolean {
 	return Boolean(ADMIN.login && ADMIN.clientId && ADMIN.clientSecret && ADMIN.sessionSecret);
