@@ -1,4 +1,7 @@
+import PostList from '@/components/admin/PostList';
+import { primary } from '@/components/admin/styles';
 import { adminConfigured, ADMIN } from '@/lib/admin/config';
+import { toForm } from '@/lib/admin/frontmatter';
 import { listPosts } from '@/lib/admin/github';
 import { readSession } from '@/lib/admin/session';
 
@@ -12,12 +15,12 @@ const ERRORS: Record<string, string> = {
 };
 
 export default async function AdminPage({ searchParams }: PageProps<'/admin'>) {
-	const { error } = await searchParams;
+	const { error, saved } = await searchParams;
 	const session = await readSession();
 
 	if (!session) {
 		return (
-			<main className="mx-auto max-w-md py-16">
+			<main className="mx-auto max-w-md px-5 py-16">
 				<h1 className="mb-2">글 관리</h1>
 				<p className="mb-6 text-fg-muted">
 					{ADMIN.login ? `${ADMIN.login} 계정만 들어올 수 있습니다.` : '관리자 계정이 설정되지 않았습니다.'}
@@ -44,44 +47,41 @@ export default async function AdminPage({ searchParams }: PageProps<'/admin'>) {
 		);
 	}
 
-	const posts = await listPosts(session.token);
+	const posts = (await listPosts(session.token)).map((file) => {
+		const slug = file.name.replace(/\.md$/, '');
+		const form = toForm(slug, file.text);
+		return { slug, sha: file.sha, title: form.title || slug, date: form.pubDate, draft: form.draft };
+	});
+	const savedPost = posts.find((post) => post.slug === saved);
 
 	return (
-		<main>
-			<header className="mb-6 flex flex-wrap items-baseline justify-between gap-3">
-				<h1 className="flex items-baseline gap-2">
-					글 관리
-					<span className="text-[0.8125rem] font-normal text-fg-muted">{posts.length}개</span>
-				</h1>
-				<div className="flex items-center gap-3">
-					<span className="text-[0.8125rem] text-fg-muted">{session.login}</span>
+		<main className="mx-auto w-full max-w-[52rem] px-5 py-10">
+			<header className="mb-8 flex flex-wrap items-center justify-between gap-3">
+				<h1>글 관리</h1>
+				<div className="flex items-center gap-4">
+					<a href="/" className="text-[0.875rem] text-fg-muted hover:text-fg">
+						블로그로
+					</a>
 					<form action="/api/admin/auth/logout" method="post">
-						<button type="submit" className="text-[0.8125rem] text-fg-muted hover:text-fg">
+						<button type="submit" className="cursor-pointer text-[0.875rem] text-fg-muted hover:text-fg">
 							로그아웃
 						</button>
 					</form>
-					<a
-						href="/admin/new"
-						className="inline-flex h-9 items-center rounded-[var(--radius)] border border-fg bg-fg px-4 text-[0.875rem] font-medium text-bg hover:bg-accent hover:text-white hover:no-underline"
-					>
-						새 글
+					<a href="/admin/new/" className={primary}>
+						새 글 쓰기
 					</a>
 				</div>
 			</header>
 
-			<ul>
-				{posts.map((post) => {
-					const slug = post.name.replace(/\.mdx?$/, '');
-					return (
-						<li key={post.path} className="border-t border-border first:border-t-0">
-							<a href={`/admin/edit/${slug}`} className="flex items-baseline justify-between gap-4 py-3 hover:no-underline">
-								<span className="font-mono text-[0.9375rem] text-fg">{slug}</span>
-								<span className="shrink-0 text-[0.8125rem] text-fg-muted">편집 →</span>
-							</a>
-						</li>
-					);
-				})}
-			</ul>
+			{savedPost && (
+				<p role="status" className="mb-8 rounded-[var(--radius)] bg-bg-subtle px-4 py-3 text-[0.9375rem]">
+					{savedPost.draft
+						? `"${savedPost.title}" 글을 초안으로 저장했습니다.`
+						: `"${savedPost.title}" 글을 발행했습니다. 사이트에는 잠시 뒤에 나옵니다.`}
+				</p>
+			)}
+
+			<PostList posts={posts} />
 		</main>
 	);
 }
