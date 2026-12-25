@@ -42,7 +42,8 @@ export default function PublishDialog({
 }) {
 	const dialog = useRef<HTMLDialogElement>(null);
 	const isNew = !sha;
-	const [isPublic, setPublic] = useState(true);
+	// 초안을 고치다가 실수로 공개하지 않도록, 이미 있는 글은 지금 상태에서 시작한다.
+	const [isPublic, setPublic] = useState(isNew || wasPublic);
 	const [stampUpdate, setStampUpdate] = useState(false);
 	const [typing, setTyping] = useState('');
 	const [error, setError] = useState<{ message: string; login?: boolean } | null>(null);
@@ -128,7 +129,13 @@ export default function PublishDialog({
 			aria-labelledby="publish-title"
 			className="m-0 ml-auto h-dvh max-h-none w-[min(28rem,100vw)] max-w-none bg-bg text-fg backdrop:bg-black/45"
 		>
-			<form onSubmit={(event) => void submit(event)} noValidate className="flex min-h-full flex-col gap-6 px-7 pt-7">
+			<form
+				onSubmit={(event) => void submit(event)}
+				// 칸에서 Enter를 눌렀다고 바로 발행되면 안 된다. 발행은 버튼으로만 한다.
+				onKeyDown={(event) => event.key === 'Enter' && event.target instanceof HTMLInputElement && event.preventDefault()}
+				noValidate
+				className="flex min-h-full flex-col gap-6 px-7 pt-7"
+			>
 				<h2 id="publish-title">발행하기</h2>
 
 				<div>
@@ -178,6 +185,7 @@ export default function PublishDialog({
 					</label>
 					<input
 						id="tag"
+						list="known-tags"
 						value={typing}
 						onChange={(event) => setTyping(event.target.value)}
 						onKeyDown={(event) => {
@@ -188,8 +196,13 @@ export default function PublishDialog({
 						placeholder="입력하고 Enter"
 						className={field}
 					/>
+					<datalist id="known-tags">
+						{knownTags.map((tag) => (
+							<option key={tag} value={tag} />
+						))}
+					</datalist>
 					<div className="mt-2 flex flex-wrap gap-1.5">
-						{[...new Set([...tags, ...knownTags])].map((tag) => {
+						{[...new Set([...tags, ...knownTags.slice(0, 8)])].map((tag) => {
 							const on = tags.includes(tag);
 							return (
 								<button
@@ -246,23 +259,12 @@ export default function PublishDialog({
 					</div>
 				</details>
 
-				<div className="flex flex-col gap-2">
-					{wasPublic && (
-						<label className="flex items-center gap-2">
-							<input type="checkbox" checked={stampUpdate} onChange={(event) => setStampUpdate(event.target.checked)} />
-							오늘 수정했다고 표시
-						</label>
-					)}
+				{wasPublic && (
 					<label className="flex items-center gap-2">
-						<input type="checkbox" checked={isPublic} onChange={(event) => setPublic(event.target.checked)} />
-						사이트에 공개
+						<input type="checkbox" checked={stampUpdate} onChange={(event) => setStampUpdate(event.target.checked)} />
+						오늘 수정했다고 표시
 					</label>
-					{!isPublic && (
-						<p className="text-[0.875rem] leading-snug text-fg-muted">
-							사이트에는 나오지 않지만, 저장소가 공개라서 GitHub에서는 누구나 볼 수 있습니다.
-						</p>
-					)}
-				</div>
+				)}
 
 				<div className="sticky bottom-0 mt-auto border-t border-border bg-bg py-4">
 					<p role="alert" className="mb-3 empty:hidden text-[0.9375rem] leading-snug text-accent">
@@ -273,6 +275,17 @@ export default function PublishDialog({
 							</a>
 						)}
 					</p>
+					<div className="mb-4 flex flex-col gap-1.5">
+						<label className="flex items-center gap-2">
+							<input type="checkbox" checked={isPublic} onChange={(event) => setPublic(event.target.checked)} />
+							사이트에 공개
+						</label>
+						{!isPublic && (
+							<p className="text-[0.875rem] leading-snug text-fg-muted">
+								사이트에는 나오지 않지만, 저장소가 공개라서 GitHub에서는 누구나 볼 수 있습니다.
+							</p>
+						)}
+					</div>
 					<div className="flex justify-end gap-2">
 						<button type="button" disabled={saving} onClick={() => dialog.current?.close()} className={button}>
 							더 쓰기
