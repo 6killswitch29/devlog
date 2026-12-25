@@ -14,19 +14,23 @@ export default function Toc({ items }: { items: TocItem[] }) {
 		if (headings.length === 0) return;
 
 		// 화면 위쪽 1/3 지점을 지난 제목 중 마지막 것을 현재 위치로 본다.
-		const observer = new IntersectionObserver(
-			() => {
-				const line = window.innerHeight / 3;
-				let current = headings[0];
-				for (const heading of headings) {
-					if (heading.getBoundingClientRect().top <= line) current = heading;
-				}
-				setActive(current.id);
-			},
-			{ rootMargin: '0px 0px -66% 0px', threshold: [0, 1] },
-		);
-		for (const heading of headings) observer.observe(heading);
-		return () => observer.disconnect();
+		// 제목을 한 번에 건너뛰어도 맞도록 스크롤할 때마다 위치를 다시 잰다.
+		const update = () => {
+			const line = window.innerHeight / 3;
+			// 글 끝에서는 마지막 제목이 그 지점까지 올라오지 못하므로 따로 본다.
+			const atEnd = window.scrollY > 0 && window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2;
+			const current = atEnd
+				? headings.at(-1)
+				: headings.findLast((heading) => heading.getBoundingClientRect().top <= line);
+			setActive((current ?? headings[0]).id);
+		};
+		update();
+		window.addEventListener('scroll', update, { passive: true });
+		window.addEventListener('resize', update);
+		return () => {
+			window.removeEventListener('scroll', update);
+			window.removeEventListener('resize', update);
+		};
 	}, [items]);
 
 	if (items.length === 0) return null;
