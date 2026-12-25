@@ -12,9 +12,10 @@ export interface PostForm {
 	body: string;
 }
 
-function quote(value: string): string {
-	// YAML에서 따옴표가 필요한 경우만 감싼다.
-	if (/^[^\s#'"&*!|>%@`,{}[\]-][^:#]*$/.test(value) && !/: /.test(value)) return value;
+function quote(raw: string): string {
+	const value = raw.replace(/\s+/g, ' ').trim();
+	// 글자로 시작하고 `:` `#`이 없으면 그대로 쓴다. 나머지와, YAML이 참·거짓·빈값으로 읽는 단어는 감싼다.
+	if (/^[\p{L}][^:#]*$/u.test(value) && !/^(true|false|null|yes|no|on|off|y|n)$/i.test(value)) return value;
 	return `'${value.replace(/'/g, "''")}'`;
 }
 
@@ -47,3 +48,14 @@ export function toFileText(form: PostForm): string {
 export function isValidSlug(slug: string): boolean {
 	return /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
 }
+
+/** 편집기가 붙이는 사진 이름. 서버는 이 모양만 받는다. */
+export const IMAGE_NAME = /^\d{8}-[a-z0-9]{8}\.(png|jpg|webp|gif)$/;
+export const IMAGE_TYPES: Record<string, string> = {
+	'image/png': 'png',
+	'image/jpeg': 'jpg',
+	'image/webp': 'webp',
+	'image/gif': 'gif',
+};
+/** Vercel 함수가 받을 수 있는 요청은 4.5MB까지다. */
+export const IMAGE_MAX_BYTES = 4_000_000;

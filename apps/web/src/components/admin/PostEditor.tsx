@@ -1,261 +1,412 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { previewAction } from '@/app/admin/actions';
-import { isValidSlug, toFileText, type PostForm } from '@/lib/admin/post-file';
+import { addImage, imagePaths, readDraft, readImage, removeDraft, writeDraft, type Draft } from '@/lib/admin/drafts';
+import type { PostForm } from '@/lib/admin/post-file';
+import PublishDialog from './PublishDialog';
+import { button, primary } from './styles';
 
-type Status = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; url: string } | { kind: 'error'; message: string };
+const EMPTY: PostForm = {
+	slug: '',
+	title: '',
+	description: '',
+	pubDate: '',
+	updatedDate: '',
+	tags: '',
+	draft: false,
+	series: '',
+	seriesOrder: '',
+	body: '',
+};
 
-const field = 'w-full rounded-[var(--radius)] border border-border bg-bg px-3 py-2 text-[0.9375rem] outline-none focus:border-accent';
-const label = 'mb-1 block text-[0.75rem] font-semibold tracking-wide text-fg-muted';
+const FENCE = '```';
+const LINE_MARK = /^(#{2,3} |- |> )/;
 
 /**
- * 글 편집기. 마크다운을 **텍스트 그대로** 다루고, 저장하면 저장소에 커밋한다.
- * 미리보기는 /api/admin/preview가 배포와 같은 파이프라인으로 렌더한 HTML이다.
+ * 글쓰기 화면. 왼쪽에 마크다운을 쓰면 오른쪽에 글 페이지와 같은 렌더러의 결과가 나온다.
+ * 쓰는 동안은 이 브라우저에만 저장하고(lib/admin/drafts.ts), 발행할 때만 저장소에 커밋한다.
  */
 export default function PostEditor({
-	initial,
-	sha,
-	isNew = false,
+	post,
+	knownTags,
+	knownSeries,
 }: {
-	initial: PostForm;
-	sha?: string;
-	isNew?: boolean;
+	/** 이미 저장소에 있는 글. 새 글이면 없다. */
+	post?: { form: PostForm; sha: string };
+	knownTags: string[];
+	knownSeries: string[];
 }) {
-	const [form, setForm] = useState<PostForm>(initial);
+	const [form, setForm] = useState<PostForm>(post?.form ?? EMPTY);
+	const [sha, setSha] = useState(post?.sha);
+	const [ready, setReady] = useState(false);
+	const [notice, setNotice] = useState('');
 	const [tab, setTab] = useState<'write' | 'preview'>('write');
-	const [preview, setPreview] = useState<{ node: ReactNode } | { error: string } | null>(null);
-	const [status, setStatus] = useState<Status>({ kind: 'idle' });
-	const [currentSha, setCurrentSha] = useState(sha);
+	const [dropping, setDropping] = useState(false);
+	const [publishing, setPublishing] = useState(false);
+	const [preview, setPreview] = useState<ReactNode>(<p className="text-fg-muted">미리보기를 만드는 중</p>);
+
+	const id = useRef(post?.form.slug ?? '');
+	/** 아직 저장하지 않은 내용. 화면을 닫을 때도 최신 값을 읽어야 해서 ref로 둔다. */
+	const pending = useRef<Draft | null>(null);
 	const bodyRef = useRef<HTMLTextAreaElement>(null);
+	const editPane = useRef<HTMLElement>(null);
+	const viewPane = useRef<HTMLElement>(null);
+	const fileInput = useRef<HTMLInputElement>(null);
 
-	const set = <K extends keyof PostForm>(key: K, value: PostForm[K]) => setForm((f) => ({ ...f, [key]: value }));
-	const fileText = useMemo(() => toFileText(form), [form]);
-
-	const problems = useMemo(() => {
-		const list: string[] = [];
-		if (!isValidSlug(form.slug)) list.push('파일명은 YYYY-MM-DD-slug 형식이어야 합니다.');
-		if (!form.title.trim()) list.push('제목이 비었습니다.');
-		if (!form.description.trim()) list.push('한 줄 설명이 비었습니다.');
-		if (!form.tags.trim()) list.push('태그를 하나 이상 넣으세요.');
-		return list;
-	}, [form]);
-
-	const save = useCallback(async () => {
-		if (problems.length > 0) {
-			setStatus({ kind: 'error', message: problems[0] });
-			return;
-		}
-		setStatus({ kind: 'saving' });
-		const res = await fetch('/api/admin/save', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ slug: form.slug, text: toFileText(form), sha: currentSha, isNew }),
-		});
-		const data = (await res.json()) as { commitUrl?: string; sha?: string; error?: string };
-		if (!res.ok) {
-			setStatus({ kind: 'error', message: data.error ?? '저장 실패' });
-			return;
-		}
-		setCurrentSha(data.sha);
-		setStatus({ kind: 'saved', url: data.commitUrl ?? '' });
-	}, [form, currentSha, isNew, problems]);
-
-	// ⌘S / Ctrl+S 로 저장
+	// 쓰던 글 불러오기. 서버는 브라우저 저장소를 모르므로 화면이 뜬 뒤에 읽는다.
 	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-				e.preventDefault();
-				void save();
-			}
-		};
-		window.addEventListener('keydown', onKey);
-		return () => window.removeEventListener('keydown', onKey);
-	}, [save]);
+		id.current ||= new URLSearchParams(location.search).get('draft') ?? crypto.randomUUID();
+		const draft = readDraft(id.current);
+		if (draft) {
+			setForm(draft.form);
+			setSha(draft.sha);
+			setNotice('이 브라우저에 저장된 글을 이어 씁니다');
+		}
+		setReady(true);
+	}, []);
 
-	async function showPreview() {
-		setTab('preview');
-		setPreview(null);
-		const result = await previewAction(fileText);
-		setPreview(result.error ? { error: result.error } : { node: result.node });
+	const flush = useCallback(() => {
+		const draft = pending.current;
+		if (!draft) return true;
+		try {
+			writeDraft(draft);
+		} catch {
+			setNotice('저장 공간이 부족해 저장하지 못했습니다. 글을 따로 복사해 두세요');
+			return false;
+		}
+		pending.current = null;
+		// 새로고침해도 같은 글이 열리게 한다.
+		if (!post) history.replaceState(null, '', `/admin/new/?draft=${draft.id}`);
+		setNotice('이 브라우저에 저장됨');
+		return true;
+	}, [post]);
+
+	const change = (patch: Partial<PostForm>) => {
+		const next = { ...form, ...patch };
+		setForm(next);
+		pending.current = { id: id.current, form: next, sha, savedAt: Date.now() };
+	};
+
+	useEffect(() => {
+		if (!pending.current) return;
+		const timer = setTimeout(flush, 500);
+		return () => clearTimeout(timer);
+	}, [form, flush]);
+
+	useEffect(() => {
+		const onHide = () => void flush();
+		window.addEventListener('pagehide', onHide);
+		document.addEventListener('visibilitychange', onHide);
+		return () => {
+			window.removeEventListener('pagehide', onHide);
+			document.removeEventListener('visibilitychange', onHide);
+		};
+	}, [flush]);
+
+	// 미리보기. 입력이 멈추면 다시 그리고, 늦게 도착한 옛 결과는 버린다.
+	useEffect(() => {
+		if (!ready) return;
+		let stale = false;
+		const timer = setTimeout(async () => {
+			const result = await previewAction(form.body).catch(() => ({ node: undefined, error: '연결할 수 없습니다.' }));
+			if (stale) return;
+			setPreview(result.error ? <p className="text-accent">미리보기를 만들지 못했습니다. {result.error}</p> : result.node);
+		}, 300);
+		return () => {
+			stale = true;
+			clearTimeout(timer);
+		};
+	}, [form.body, ready]);
+
+	// 아직 올리지 않은 사진은 사이트에 없으므로 브라우저에 있는 파일로 바꿔 보여준다.
+	useEffect(() => {
+		const urls: string[] = [];
+		let stale = false;
+		for (const img of viewPane.current?.querySelectorAll('img') ?? []) {
+			const path = imagePaths(img.getAttribute('src') ?? '')[0];
+			if (!path) continue;
+			void readImage(path).then((blob) => {
+				if (!blob || stale) return;
+				const url = URL.createObjectURL(blob);
+				urls.push(url);
+				img.src = url;
+			});
+		}
+		return () => {
+			stale = true;
+			urls.forEach((url) => URL.revokeObjectURL(url));
+		};
+	}, [preview]);
+
+	/* ---------- 서식 ---------- */
+
+	/** execCommand로 넣어야 되돌리기(⌘Z)가 그대로 동작한다. 대체 API가 아직 없다. */
+	function insert(text: string, from = bodyRef.current!.selectionStart, to = bodyRef.current!.selectionEnd) {
+		const el = bodyRef.current!;
+		el.focus();
+		// 커서를 한 번 옮겨야 직전에 친 글자와 따로 되돌려진다.
+		el.setSelectionRange(0, 0);
+		el.setSelectionRange(from, to);
+		document.execCommand('insertText', false, text);
 	}
 
+	function wrap(mark: string) {
+		const el = bodyRef.current!;
+		const start = el.selectionStart;
+		const text = el.value.slice(start, el.selectionEnd) || '글자';
+		insert(mark + text + mark);
+		el.setSelectionRange(start + mark.length, start + mark.length + text.length);
+	}
+
+	function toggleLines(mark: string) {
+		const el = bodyRef.current!;
+		const from = el.value.lastIndexOf('\n', el.selectionStart - 1) + 1;
+		const end = el.value.indexOf('\n', el.selectionEnd);
+		const to = end < 0 ? el.value.length : end;
+		const lines = el.value.slice(from, to).split('\n');
+		const on = lines.every((line) => line.startsWith(mark));
+		insert(lines.map((line) => (on ? '' : mark) + line.replace(LINE_MARK, '')).join('\n'), from, to);
+	}
+
+	/** 앞뒤에 빈 줄을 두고 넣은 뒤, select에 해당하는 글자를 골라 둔다. */
+	function insertBlock(text: string, select: string) {
+		const el = bodyRef.current!;
+		const before = el.value.slice(0, el.selectionStart);
+		const gap = !before || before.endsWith('\n\n') ? '' : before.endsWith('\n') ? '\n' : '\n\n';
+		insert(`${gap}${text}\n`);
+		const at = before.length + gap.length + text.indexOf(select);
+		el.setSelectionRange(at, at + select.length);
+	}
+
+	function insertLink() {
+		const el = bodyRef.current!;
+		const start = el.selectionStart;
+		const text = el.value.slice(start, el.selectionEnd) || '링크 글자';
+		insert(`[${text}](https://)`);
+		el.setSelectionRange(start + text.length + 3, start + text.length + 11);
+	}
+
+	async function insertImages(files: Iterable<File>) {
+		for (const file of files) {
+			try {
+				insertBlock(`![사진 설명](${await addImage(file)})`, '사진 설명');
+			} catch (error) {
+				setNotice(error instanceof Error ? error.message : '사진을 넣지 못했습니다.');
+			}
+		}
+	}
+
+	const tools: ([string, () => void] | null)[] = [
+		['제목', () => toggleLines('## ')],
+		['작은 제목', () => toggleLines('### ')],
+		null,
+		['굵게', () => wrap('**')],
+		['기울임', () => wrap('_')],
+		['링크', insertLink],
+		null,
+		['목록', () => toggleLines('- ')],
+		['인용', () => toggleLines('> ')],
+		['코드', () => insertBlock(`${FENCE}ts title="파일명.ts"\n\n${FENCE}`, '파일명.ts')],
+		['표', () => insertBlock('| 항목 | 내용 |\n| --- | --- |\n|  |  |', '항목')],
+		null,
+		['사진', () => fileInput.current?.click()],
+	];
+
+	/** 한글 입력 중에는 key가 자모로 오므로 code로 비교한다. */
+	function onKeyDown(event: KeyboardEvent) {
+		if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return;
+		if (event.code === 'KeyS') {
+			event.preventDefault();
+			flush();
+			return;
+		}
+		if (event.target !== bodyRef.current) return;
+		const action = { KeyB: () => wrap('**'), KeyI: () => wrap('_'), KeyK: insertLink }[event.code];
+		if (!action) return;
+		event.preventDefault();
+		event.stopPropagation(); // ⌘K는 사이트 검색 단축키이기도 하다.
+		action();
+	}
+
+	function openPublish() {
+		if (!form.title.trim() || !form.body.trim()) {
+			setNotice(form.title.trim() ? '내용을 먼저 써 주세요' : '제목을 먼저 써 주세요');
+			return;
+		}
+		flush();
+		setPublishing(true);
+	}
+
+	async function reload() {
+		pending.current = null;
+		await removeDraft({ id: id.current, form });
+		location.reload();
+	}
+
+	const outdated = post && sha !== post.sha;
+
 	return (
-		<main className="flex flex-col gap-5">
-			<header className="flex flex-wrap items-center justify-between gap-3">
-				<div className="flex items-baseline gap-3">
-					<a href="/admin" className="text-[0.875rem] text-fg-muted hover:text-fg hover:no-underline">
-						← 목록
-					</a>
-					<h1 className="text-[1.25rem]">{isNew ? '새 글' : '글 수정'}</h1>
-				</div>
-				<div className="flex items-center gap-3">
-					{status.kind === 'error' && <span className="text-[0.8125rem] text-accent">{status.message}</span>}
-					{status.kind === 'saved' && (
-						<span className="text-[0.8125rem] text-fg-muted">
-							저장됨 ·{' '}
-							<a href={status.url} target="_blank" rel="noreferrer">
-								커밋 보기 ↗
-							</a>
-						</span>
-					)}
-					<button
-						type="button"
-						onClick={() => void save()}
-						disabled={status.kind === 'saving'}
-						className="inline-flex h-9 items-center rounded-[var(--radius)] border border-fg bg-fg px-4 text-[0.875rem] font-medium text-bg hover:bg-accent hover:text-white disabled:opacity-50"
-					>
-						{status.kind === 'saving' ? '저장 중…' : '저장 (⌘S)'}
-					</button>
-				</div>
+		<main className="flex h-dvh flex-col" onKeyDown={onKeyDown}>
+			<header className="flex items-center gap-3 border-b border-border px-3 py-2 sm:px-5">
+				<a href="/admin/" className={button}>
+					글 목록
+				</a>
+				<p role="status" className="ml-auto text-right text-[0.875rem] leading-snug text-fg-muted">
+					{notice}
+				</p>
+				<button type="button" onClick={openPublish} disabled={!ready} className={primary}>
+					발행
+				</button>
 			</header>
 
-			<div className="grid gap-4 lg:grid-cols-[1fr_18rem]">
-				{/* 본문 */}
-				<section className="order-2 flex min-w-0 flex-col lg:order-1">
-					<div className="mb-2 flex gap-1">
-						{(['write', 'preview'] as const).map((key) => (
-							<button
-								key={key}
-								type="button"
-								onClick={() => (key === 'preview' ? void showPreview() : setTab('write'))}
-								className={`rounded-full px-3 py-1 text-[0.8125rem] ${
-									tab === key ? 'bg-bg-subtle font-semibold text-fg' : 'text-fg-muted hover:text-fg'
-								}`}
-							>
-								{key === 'write' ? '본문' : '미리보기'}
-							</button>
-						))}
-					</div>
+			{outdated && (
+				<div className="flex flex-wrap items-center gap-3 border-b border-border bg-bg-subtle px-5 py-2 text-[0.875rem]">
+					<p>쓰는 동안 다른 곳에서 이 글이 바뀌었습니다. 이대로는 발행할 수 없습니다.</p>
+					<button type="button" onClick={() => void reload()} className="cursor-pointer font-semibold text-accent">
+						쓰던 내용을 버리고 최신 글 열기
+					</button>
+				</div>
+			)}
 
-					{tab === 'write' ? (
-						<textarea
-							ref={bodyRef}
-							value={form.body}
-							onChange={(e) => set('body', e.target.value)}
-							spellCheck={false}
-							placeholder={'## 첫 번째 제목\n\n마크다운 그대로 씁니다. 저장하면 파일이 이 내용 그대로 커밋됩니다.'}
-							className="min-h-[60vh] w-full resize-y rounded-[var(--radius)] border border-border bg-bg p-4 font-mono text-[0.875rem] leading-relaxed outline-none focus:border-accent"
-						/>
+			<div className="flex border-b border-border md:hidden">
+				{(['write', 'preview'] as const).map((key) => (
+					<button
+						key={key}
+						type="button"
+						aria-pressed={tab === key}
+						onClick={() => setTab(key)}
+						className={`h-11 flex-1 border-b-2 ${tab === key ? 'border-accent font-semibold' : 'border-transparent text-fg-muted'}`}
+					>
+						{key === 'write' ? '쓰기' : '미리보기'}
+					</button>
+				))}
+			</div>
+
+			<div
+				role="toolbar"
+				aria-label="서식"
+				// 버튼을 눌러도 본문의 커서와 선택 영역을 잃지 않게 한다.
+				onMouseDown={(event) => event.preventDefault()}
+				className={`shrink-0 gap-0.5 overflow-x-auto border-b border-border px-2 py-1.5 sm:px-4 md:flex ${tab === 'write' ? 'flex' : 'hidden'}`}
+			>
+				{tools.map((tool, index) =>
+					tool ? (
+						<button
+							key={tool[0]}
+							type="button"
+							disabled={!ready}
+							onClick={tool[1]}
+							className="h-9 shrink-0 cursor-pointer rounded-[var(--radius)] px-2.5 text-[0.9375rem] hover:bg-bg-subtle"
+						>
+							{tool[0]}
+						</button>
 					) : (
-						<div className="min-h-[60vh] rounded-[var(--radius)] border border-border p-5">
-							{preview === null ? (
-								<p className="text-fg-muted">렌더 중…</p>
-							) : 'error' in preview ? (
-								<p className="text-accent">{preview.error}</p>
-							) : (
-								<div className="prose">{preview.node}</div>
-							)}
-						</div>
-					)}
+						<span key={index} aria-hidden className="mx-1.5 my-2 w-px shrink-0 bg-border" />
+					),
+				)}
+				<input
+					ref={fileInput}
+					type="file"
+					accept="image/png,image/jpeg,image/webp,image/gif"
+					multiple
+					hidden
+					onChange={(event: ChangeEvent<HTMLInputElement>) => {
+						void insertImages([...(event.target.files ?? [])]);
+						event.target.value = '';
+					}}
+				/>
+			</div>
+
+			<div className="grid min-h-0 flex-1 md:grid-cols-2">
+				<section
+					ref={editPane}
+					aria-label="쓰기"
+					onScroll={() => {
+						const from = editPane.current!;
+						const to = viewPane.current!;
+						const ratio = from.scrollTop / Math.max(1, from.scrollHeight - from.clientHeight);
+						to.scrollTop = ratio * (to.scrollHeight - to.clientHeight);
+					}}
+					onDragOver={(event) => {
+						if (!event.dataTransfer.types.includes('Files')) return;
+						event.preventDefault();
+						setDropping(true);
+					}}
+					onDragLeave={(event) => {
+						if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+					}}
+					onDrop={(event) => {
+						if (!event.dataTransfer.types.includes('Files')) return;
+						event.preventDefault();
+						setDropping(false);
+						if (ready) void insertImages([...event.dataTransfer.files]);
+					}}
+					className={`min-h-0 min-w-0 flex-col overflow-y-auto border-border md:flex md:border-r ${tab === 'write' ? 'flex' : 'hidden'} ${
+						dropping ? 'bg-bg-subtle outline-2 -outline-offset-2 outline-accent' : ''
+					}`}
+				>
+					<textarea
+						value={form.title}
+						readOnly={!ready}
+						onChange={(event) => change({ title: event.target.value.replace(/\n/g, ' ') })}
+						onKeyDown={(event) => {
+							if (event.key !== 'Enter' || event.nativeEvent.isComposing) return;
+							event.preventDefault();
+							bodyRef.current?.focus();
+						}}
+						rows={1}
+						aria-label="제목"
+						placeholder="제목"
+						className="field-sizing-content w-full shrink-0 resize-none px-4 pt-5 pb-2 text-[1.75rem] leading-[1.35] font-bold tracking-[-0.01em] outline-none placeholder:text-fg-muted sm:px-8 sm:pt-8"
+					/>
+					<textarea
+						ref={bodyRef}
+						value={form.body}
+						readOnly={!ready}
+						onChange={(event) => change({ body: event.target.value })}
+						onPaste={(event) => {
+							// 표나 문서를 복사하면 글자와 그림이 함께 온다. 그때는 글자를 붙인다.
+							const { files, types } = event.clipboardData;
+							if (files.length === 0 || types.includes('text/plain')) return;
+							event.preventDefault();
+							void insertImages([...files]);
+						}}
+						spellCheck={false}
+						aria-label="본문"
+						placeholder="내용을 쓰세요. 사진은 붙여 넣거나 끌어다 놓으면 됩니다."
+						className="field-sizing-content min-h-48 w-full flex-[1_0_auto] resize-none px-4 pt-2 pb-12 text-[1rem] leading-[1.8] outline-none placeholder:text-fg-muted sm:px-8"
+					/>
 				</section>
 
-				{/* frontmatter */}
-				<aside className="order-1 flex flex-col gap-3 lg:order-2">
-					<div>
-						<label className={label} htmlFor="slug">
-							파일명 (YYYY-MM-DD-slug)
-						</label>
-						<input
-							id="slug"
-							value={form.slug}
-							onChange={(e) => set('slug', e.target.value)}
-							className={`${field} font-mono`}
-							placeholder="2026-09-06-my-post"
-						/>
-						<p className="mt-1 text-[0.75rem] text-fg-muted">/blog/{form.slug || '…'}/ 로 열린다.</p>
-					</div>
-					<div>
-						<label className={label} htmlFor="title">
-							제목
-						</label>
-						<input id="title" value={form.title} onChange={(e) => set('title', e.target.value)} className={field} />
-					</div>
-					<div>
-						<label className={label} htmlFor="description">
-							한 줄 설명
-						</label>
-						<textarea
-							id="description"
-							value={form.description}
-							onChange={(e) => set('description', e.target.value)}
-							rows={3}
-							className={field}
-						/>
-					</div>
-					<div className="grid grid-cols-2 gap-2">
-						<div>
-							<label className={label} htmlFor="pubDate">
-								발행일
-							</label>
-							<input
-								id="pubDate"
-								type="date"
-								value={form.pubDate}
-								onChange={(e) => set('pubDate', e.target.value)}
-								className={field}
-							/>
-						</div>
-						<div>
-							<label className={label} htmlFor="updatedDate">
-								수정일
-							</label>
-							<input
-								id="updatedDate"
-								type="date"
-								value={form.updatedDate}
-								onChange={(e) => set('updatedDate', e.target.value)}
-								className={field}
-							/>
-						</div>
-					</div>
-					<div>
-						<label className={label} htmlFor="tags">
-							태그 (쉼표로 구분)
-						</label>
-						<input
-							id="tags"
-							value={form.tags}
-							onChange={(e) => set('tags', e.target.value)}
-							className={field}
-							placeholder="nextjs, migration"
-						/>
-					</div>
-					<div className="grid grid-cols-2 gap-2">
-						<div>
-							<label className={label} htmlFor="series">
-								시리즈
-							</label>
-							<input id="series" value={form.series} onChange={(e) => set('series', e.target.value)} className={field} />
-						</div>
-						<div>
-							<label className={label} htmlFor="seriesOrder">
-								순서
-							</label>
-							<input
-								id="seriesOrder"
-								type="number"
-								min={1}
-								value={form.seriesOrder}
-								onChange={(e) => set('seriesOrder', e.target.value)}
-								className={field}
-							/>
-						</div>
-					</div>
-					<label className="flex items-center gap-2 text-[0.9375rem]">
-						<input type="checkbox" checked={form.draft} onChange={(e) => set('draft', e.target.checked)} />
-						초안 (배포에서 제외)
-					</label>
-
-					{problems.length > 0 && (
-						<ul className="rounded-[var(--radius)] border border-border bg-bg-subtle px-3 py-2 text-[0.8125rem] text-fg-muted">
-							{problems.map((problem) => (
-								<li key={problem}>· {problem}</li>
-							))}
-						</ul>
-					)}
-				</aside>
+				<section
+					ref={viewPane}
+					aria-label="미리보기"
+					className={`min-h-0 min-w-0 overflow-y-auto px-4 pt-5 pb-16 sm:px-8 sm:pt-8 md:block ${tab === 'preview' ? '' : 'hidden'}`}
+				>
+					<article className="mx-auto max-w-measure">
+						<h1 className={`mb-8 leading-[1.35] ${form.title ? '' : 'text-fg-muted'}`}>{form.title || '제목'}</h1>
+						<div className="prose">{preview}</div>
+					</article>
+				</section>
 			</div>
+
+			{publishing && (
+				<PublishDialog
+					form={form}
+					sha={sha}
+					wasPublic={post ? !post.form.draft : false}
+					knownTags={knownTags}
+					knownSeries={knownSeries}
+					onChange={change}
+					onClose={() => setPublishing(false)}
+					onPublished={async (slug) => {
+						pending.current = null;
+						await removeDraft({ id: id.current, form });
+						location.href = `/admin/?saved=${slug}`;
+					}}
+				/>
+			)}
 		</main>
 	);
 }
