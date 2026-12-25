@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { NextResponse, type NextRequest } from 'next/server';
-import { ADMIN, adminConfigured } from '@/lib/admin/config';
+import { ADMIN, adminConfigured, isAdminLogin } from '@/lib/admin/config';
 import { getViewer } from '@/lib/admin/github';
 import { createSession } from '@/lib/admin/session';
 
@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
 
 	// 허용된 계정인지 GitHub에 직접 물어본다.
 	const viewer = await getViewer(data.access_token);
-	if (viewer.login.toLowerCase() !== ADMIN.login.toLowerCase()) return fail(request, 'forbidden');
+	if (!isAdminLogin(viewer.login)) return fail(request, 'forbidden');
 
 	await createSession({ login: viewer.login, token: data.access_token });
 	return NextResponse.redirect(new URL('/admin', request.nextUrl.origin));
